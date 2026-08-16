@@ -158,6 +158,13 @@ class Detect(nn.Module):
         self, x: list[torch.Tensor]
     ) -> dict[str, torch.Tensor] | torch.Tensor | tuple[torch.Tensor, dict[str, torch.Tensor]]:
         """Concatenates and returns predicted bounding boxes and class probabilities."""
+        # Export raw per-level feature maps (boxes + cls concatenated on channel dim)
+        if self.export:
+            box_head = getattr(self, "one2one_cv2", None) or self.cv2
+            cls_head = getattr(self, "one2one_cv3", None) or self.cv3
+            for i in range(self.nl):
+                x[i] = torch.cat((box_head[i](x[i]), cls_head[i](x[i])), 1)
+            return x
         preds = self.forward_head(x, **self.one2many)
         if self.end2end:
             x_detach = [xi.detach() for xi in x]

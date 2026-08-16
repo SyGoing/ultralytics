@@ -72,7 +72,7 @@ class BaseDataset(Dataset):
     def __init__(
         self,
         img_path: str | list[str],
-        imgsz: int = 640,
+        imgsz: int | tuple = 640,
         cache: bool | str = False,
         augment: bool = True,
         hyp: dict[str, Any] = DEFAULT_CFG,
@@ -248,19 +248,38 @@ class BaseDataset(Dataset):
                 raise FileNotFoundError(f"Image Not Found {f}")
 
             h0, w0 = im.shape[:2]  # orig hw
-            if rect_mode:  # resize long side to imgsz while maintaining aspect ratio
+            target_h, target_w = self.imgsz[0], self.imgsz[1]  # input (height, width)
+            if rect_mode:  # resize while maintaining aspect ratio
                 if resize_short:  # resize short side to imgsz while maintaining aspect ratio
-                    r = self.imgsz / min(h0, w0)  # ratio
-                    if r != 1:  # if sizes are not equal
-                        w, h = (math.ceil(w0 * r), self.imgsz) if h0 < w0 else (self.imgsz, math.ceil(h0 * r))
+                    # 计算短边缩放到目标尺寸的比率
+                    r = min(target_h, target_w) / min(h0, w0)
+                    if r != 1:
+                        # 根据原始图像方向决定缩放后的宽高
+                        if h0 < w0:  # 高度更短，高度缩放到目标短边，宽度等比例
+                            h = min(target_h, target_w)  # 短边缩放到目标短边
+                            w = int(round(w0 * r))
+                        else:  # 宽度更短，宽度缩放到目标短边，高度等比例
+                            w = min(target_h, target_w)
+                            h = int(round(h0 * r))
+
+                        # 确保不超过目标尺寸
+                        w = min(w, target_w)
+                        h = min(h, target_h)
                         im = cv2.resize(im, (w, h), interpolation=cv2.INTER_LINEAR)
-                else:
-                    r = self.imgsz / max(h0, w0)  # ratio
-                    if r != 1:  # if sizes are not equal
-                        w, h = (min(math.ceil(w0 * r), self.imgsz), min(math.ceil(h0 * r), self.imgsz))
+
+                else:  # resize long side to imgsz while maintaining aspect ratio
+                    # 计算长边缩放到目标尺寸的比率（取最小比率确保两边都不超）
+                    r = min(target_h / h0, target_w / w0)
+                    if r != 1:
+                        w = int(round(w0 * r))
+                        h = int(round(h0 * r))
+                        # 确保不超过目标尺寸
+                        w = min(w, target_w)
+                        h = min(h, target_h)
                         im = cv2.resize(im, (w, h), interpolation=cv2.INTER_LINEAR)
-            elif not (h0 == w0 == self.imgsz):  # resize by stretching image to square imgsz
-                im = cv2.resize(im, (self.imgsz, self.imgsz), interpolation=cv2.INTER_LINEAR)
+
+            elif not (h0 == w0 and target_h == target_w):  # resize by stretching image to square imgsz
+                im = cv2.resize(im, (target_w, target_h), interpolation=cv2.INTER_LINEAR)
             if im.ndim == 2:
                 im = im[..., None]
 

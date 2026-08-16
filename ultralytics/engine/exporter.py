@@ -991,7 +991,8 @@ class Exporter:
             assert TORCH_1_13, f"'nms=True' ONNX export requires torch>=1.13 (found torch=={TORCH_VERSION})"
 
         f = str(self.file.with_suffix(".onnx"))
-        output_names = ["output0", "output1"] if self.model.task == "segment" else ["output0"]
+        # output_names = ["output0", "output1"] if self.model.task == "segment" else ["output0"]
+        output_names = ["output0", "output1"] if self.model.task == "segment" else ["output0", "output1", "output2"]
         dynamic = self.args.dynamic
         if dynamic:
             dynamic = {"images": {0: "batch", 2: "height", 3: "width"}}  # shape(1,3,640,640)
