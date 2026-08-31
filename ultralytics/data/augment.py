@@ -505,8 +505,9 @@ class Mosaic(BaseMixTransform):
 
         if self.n == 4:
             # 4 格 mosaic: 在 2*target_h x 2*target_w 画布上随机放置
-            yc = int(random.uniform(border_h, 2 * target_h + border_h))
-            xc = int(random.uniform(border_w, 2 * target_w + border_w))
+            # border 为负值，采样区间需取 -border 作为正下界，避免中心点落入画布外产生负索引
+            yc = int(random.uniform(-border_h, 2 * target_h + border_h))
+            xc = int(random.uniform(-border_w, 2 * target_w + border_w))
 
             for i in range(4):
                 labels_patch = labels if i == 0 else labels["mix_labels"][i - 1]
@@ -771,11 +772,8 @@ class Mosaic(BaseMixTransform):
             return {}
         cls = []
         instances = []
-        # mosaic 画布尺寸: 对于 n=4 是 2*target_h x 2*target_w, 对于 n=9 是 3*target_h x 3*target_w
-        if self.n == 4:
-            mosaic_h, mosaic_w = 2 * self.imgsz[0], 2 * self.imgsz[1]
-        else:  # n == 9
-            mosaic_h, mosaic_w = 3 * self.imgsz[0], 3 * self.imgsz[1]
+        # mosaic 画布最终尺寸：n=4 直接为 2*target；n=9 的 3*target 画布在 apply_image 中被裁剪回 2*target
+        mosaic_h, mosaic_w = 2 * self.imgsz[0], 2 * self.imgsz[1]
 
         for labels in mosaic_labels:
             cls.append(labels["cls"])
@@ -2789,14 +2787,14 @@ def v8_transforms(dataset, imgsz, hyp: IterableSimpleNamespace):
     # Mosaic 使用自定义尺寸
     mosaic = Mosaic(dataset, imgsz=imgsz, p=hyp.mosaic)
 
-    # RandomPerspective 使用自定义尺寸
+    # RandomPerspective 使用自定义尺寸；其 size 语义为 (width, height)，故传 imgsz[::-1]
     affine = RandomPerspective(
         degrees=hyp.degrees,
         translate=hyp.translate,
         scale=hyp.scale,
         shear=hyp.shear,
         perspective=hyp.perspective,
-        size=imgsz,  # (height, width)
+        size=imgsz[::-1],  # (width, height)
     )
 
     pre_transform = Compose([mosaic, affine])

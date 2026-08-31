@@ -119,10 +119,13 @@ class DetectionTrainer(BaseTrainer):
         batch["img"] = batch["img"].float() / 255
         if self.args.multi_scale > 0.0:
             imgs = batch["img"]
+            # imgsz 可能为 int 或 (h, w) 列表；多尺度按较长边随机缩放以保持宽高比
+            imgsz = self.args.imgsz
+            base = max(imgsz) if isinstance(imgsz, (list, tuple)) else imgsz
             sz = (
                 random.randrange(
-                    max(self.stride, int(self.args.imgsz * (1.0 - self.args.multi_scale))),  # min imgsz
-                    int(self.args.imgsz * (1.0 + self.args.multi_scale) + self.stride),  # max imgsz
+                    max(self.stride, int(base * (1.0 - self.args.multi_scale))),  # min imgsz
+                    int(base * (1.0 + self.args.multi_scale) + self.stride),  # max imgsz
                 )
                 // self.stride
                 * self.stride

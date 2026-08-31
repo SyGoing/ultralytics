@@ -107,7 +107,8 @@ class BaseDataset(Dataset):
         """
         super().__init__()
         self.img_path = img_path
-        self.imgsz = imgsz
+        # 归一化 imgsz 为 (height, width) 元组，供 load_image / LetterBox / rect 等统一按 (h, w) 取值
+        self.imgsz = (imgsz, imgsz) if isinstance(imgsz, int) else tuple(imgsz)
         self.augment = augment
         self.single_cls = single_cls
         self.prefix = prefix
@@ -262,9 +263,9 @@ class BaseDataset(Dataset):
                             w = min(target_h, target_w)
                             h = int(round(h0 * r))
 
-                        # 确保不超过目标尺寸
-                        w = min(w, target_w)
-                        h = min(h, target_h)
+                        # 确保不超过目标尺寸且至少 1px（防止极端长宽比下尺寸为 0）
+                        w = max(1, min(w, target_w))
+                        h = max(1, min(h, target_h))
                         im = cv2.resize(im, (w, h), interpolation=cv2.INTER_LINEAR)
 
                 else:  # resize long side to imgsz while maintaining aspect ratio
@@ -273,9 +274,9 @@ class BaseDataset(Dataset):
                     if r != 1:
                         w = int(round(w0 * r))
                         h = int(round(h0 * r))
-                        # 确保不超过目标尺寸
-                        w = min(w, target_w)
-                        h = min(h, target_h)
+                        # 确保不超过目标尺寸且至少 1px（防止极端长宽比下尺寸为 0）
+                        w = max(1, min(w, target_w))
+                        h = max(1, min(h, target_h))
                         im = cv2.resize(im, (w, h), interpolation=cv2.INTER_LINEAR)
 
             elif not (h0 == w0 and target_h == target_w):  # resize by stretching image to square imgsz
@@ -372,7 +373,7 @@ class BaseDataset(Dataset):
             im = imread(random.choice(self.im_files))  # sample image
             if im is None:
                 continue
-            ratio = self.imgsz / max(im.shape[0], im.shape[1])  # max(h, w)  # ratio
+            ratio = min(self.imgsz[0] / im.shape[0], self.imgsz[1] / im.shape[1])  # 长边缩放到目标尺寸的比率
             b += im.nbytes * ratio**2
         mem_required = b * self.ni / n * (1 + safety_margin)  # GB required to cache dataset into RAM
         mem = __import__("psutil").virtual_memory()
@@ -398,17 +399,18 @@ class BaseDataset(Dataset):
         self.labels = [self.labels[i] for i in irect]
         ar = ar[irect]
 
-        # Set training image shapes
-        shapes = [[1, 1]] * nb
+        # Set training image shapes (rectangular letterbox batch shapes in (height, width))
+        target_h, target_w = self.imgsz
+        shapes = [[target_h, target_w]] * nb
         for i in range(nb):
             ari = ar[bi == i]
             mini, maxi = ari.min(), ari.max()
-            if maxi < 1:
-                shapes[i] = [maxi, 1]
-            elif mini > 1:
-                shapes[i] = [1, 1 / mini]
+            if maxi < 1:  # 横图：宽度固定为 target_w，高度按批内最大高宽比缩放
+                shapes[i] = [target_w * maxi, target_w]
+            elif mini > 1:  # 竖图：高度固定为 target_h，宽度按批内最小高宽比缩放
+                shapes[i] = [target_h, target_h / mini]
 
-        self.batch_shapes = np.ceil(np.array(shapes) * self.imgsz / self.stride + self.pad).astype(int) * self.stride
+        self.batch_shapes = np.ceil(np.array(shapes) / self.stride + self.pad).astype(int) * self.stride
         self.batch = bi  # batch index of image
 
     def __getitem__(self, index: int) -> dict[str, Any]:
