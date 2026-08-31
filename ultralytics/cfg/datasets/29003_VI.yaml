@@ -1,0 +1,13 @@
+train: /home/gdb/work/model_train/detection/yolov5_v6.1/data/data_list/yangliang/29003_VI_withLittle_train.txt
+val: /home/gdb/work/model_train/detection/yolov5_v6.1/data/data_list/yangliang/29003_VI_withLittle_val.txt
+nc: 6
+# class names
+names:
+  0: multirotors         # 旋翼无人机
+  1: aircraft            # 普通固定翼飞机
+  2: Helicopter          # 直升机
+  3: Balloon             # 气球
+  4: Hot-air balloon     # 热气球
+  5: Airplane            # 民航
+
+
